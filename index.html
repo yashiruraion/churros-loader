@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHURROS</title><link rel="manifest" href="./manifest.json"></head><body><script>
+(async () => {
+  try {
+    if ('serviceWorker' in navigator) await navigator.serviceWorker.register('./sw.js');
+    const script = document.createElement('script');
+    script.src = 'https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/init';
+    script.onerror = () => { document.body.textContent = 'Unable to load CHURROS'; };
+    document.body.append(script);
+  } catch { document.body.textContent = 'Unable to start CHURROS'; }
+})();
+</script></body></html>
