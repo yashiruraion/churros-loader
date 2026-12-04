@@ -1,11 +1,12 @@
-const CACHE = 'churros-shell-v2';
+const CACHE = 'churros-shell-v3';
 const INIT = 'https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/init';
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./','./index.html','./manifest.json']))));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   if (e.request.mode !== 'navigate' && e.request.url !== INIT) return;
-  e.respondWith((async () => {
+  let cacheWrite = Promise.resolve();
+  const responsePromise = (async () => {
     const cache = await caches.open(CACHE);
     if(e.request.mode === 'navigate') {
       const shell = await cache.match('./index.html');
@@ -13,12 +14,14 @@ self.addEventListener('fetch', e => {
     }
     try {
       const response = await fetch(e.request);
-      if (response.ok || response.type === 'opaque') await cache.put(e.request,response.clone());
+      if (response.ok || response.type === 'opaque') cacheWrite = cache.put(e.request,response.clone()).catch(()=>{});
       return response;
     } catch {
       return (await cache.match(e.request)) || (e.request.mode === 'navigate' && await cache.match('./')) || Response.error();
     }
-  })());
+  })();
+  e.respondWith(responsePromise);
+  e.waitUntil(responsePromise.then(()=>cacheWrite));
 });
 self.addEventListener('push', e => {
   let data = {};
