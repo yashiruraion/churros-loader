@@ -1,7 +1,11 @@
 const CACHE = 'churros-shell-v3';
 const INIT = 'https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/init';
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./','./index.html','./manifest.json']))));
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const names = await caches.keys();
+  await Promise.all(names.filter(name => /^churros-shell-v\d+$/.test(name) && Number(name.slice('churros-shell-v'.length)) < Number(CACHE.slice('churros-shell-v'.length))).map(name => caches.delete(name)));
+  await self.clients.claim();
+})()));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   if (e.request.mode !== 'navigate' && e.request.url !== INIT) return;
