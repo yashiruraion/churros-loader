@@ -1,4 +1,4 @@
-const CACHE='churros-shell-v5';
+const CACHE='churros-shell-v6';
 const SHELL=new URL('index.html',self.registration.scope).href;
 const MANIFEST=new URL('manifest.json',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -17,13 +17,13 @@ self.addEventListener('fetch',e=>{
   const navigation=e.request.mode==='navigate';
   if(!navigation&&e.request.url!==MANIFEST)return;
   const url=navigation?SHELL:MANIFEST;
-  const cache=caches.open(CACHE);
-  const cached=cache.then(c=>c.match(url));
+  const cache=caches.open(CACHE).catch(()=>null);
+  const cached=cache.then(c=>c?.match(url)).catch(()=>undefined);
   const fresh=fetch(url,{cache:'no-store'}).then(async response=>{
     if(response.ok){
       const previous=await cached;
       if(!previous||await previous.clone().text()!==await response.clone().text()){
-        await (await cache).put(url,response.clone());
+        try{await (await cache)?.put(url,response.clone());}catch{}
       }
     }
     return response;
