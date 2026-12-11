@@ -23,7 +23,7 @@
 (() => {
   const base='https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/';
   const key='churros-session';
-  const cacheKey=new Request(location.origin+'/churros-loader/__local_app');
+  const cacheKey=new URL('__local_app',location.href).href;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   let cache;
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
@@ -38,7 +38,7 @@
     if(!r.ok)throw Error('Application unavailable');
     return r.text();
   }
-  const save=source=>cache.put(cacheKey,new Response(source,{headers:{'Content-Type':'application/javascript'}}));
+  const save=source=>cache.put(cacheKey,new Response(source));
   function run(source){
     document.body.replaceChildren();
     const script=document.createElement('script');
@@ -71,16 +71,15 @@
         const latest=await download(token);
         if(latest===null){location.reload();return;}
         if(latest===source)return;
-        const safe=()=>!document.hidden&&document.querySelector('#churros .home');
-        while(!safe())await delay(1000);
         await save(latest);
-        while(!safe())await delay(1000);
+        while(document.hidden||!document.querySelector('#churros .home'))await delay(1000);
         await reload();
       }catch{}finally{checking=false;}
     }
     if(cached)void check();
     setInterval(check,30000);
     window.addEventListener('online',check);
+    window.addEventListener('pageshow',e=>{if(e.persisted)check();});
     document.addEventListener('visibilitychange',check);
     return true;
   }
@@ -108,7 +107,7 @@
       cache=await caches.open('churros-private-v1');
       const token=localStorage.getItem(key);
       if(token&&await open(token))return;
-      if(!token)await cache.delete(cacheKey);
+      if(!token)await invalidate();
       login();
     }catch{login('Connection unavailable');}
   })();
