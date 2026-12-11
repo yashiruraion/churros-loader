@@ -59,14 +59,35 @@
     script.textContent=source;
     document.body.append(script);
   }
+  const visible=selector=>!document.hidden&&!!document.querySelector(selector);
+  function waitFor(selector){
+    return new Promise(resolve=>{
+      const observer=new MutationObserver(check);
+      function check(){
+        if(!visible(selector))return;
+        observer.disconnect();
+        document.removeEventListener('visibilitychange',check);
+        resolve();
+      }
+      observer.observe(document.body,{childList:true,subtree:true});
+      document.addEventListener('visibilitychange',check);
+      check();
+    });
+  }
   async function reload(){
-    const overlay=document.createElement('div');
-    overlay.id='update';
-    overlay.setAttribute('role','status');
-    overlay.innerHTML='<i aria-hidden="true"></i><span>UPDATING</span>';
-    document.body.append(overlay);
-    await delay(700);
-    location.reload();
+    const home='#churros .home';
+    for(;;){
+      await waitFor(home);
+      if(!visible(home))continue;
+      const overlay=document.createElement('div');
+      overlay.id='update';
+      overlay.setAttribute('role','status');
+      overlay.innerHTML='<i aria-hidden="true"></i><span>UPDATING</span>';
+      document.body.append(overlay);
+      await delay(700);
+      if(visible(home)){location.reload();return;}
+      overlay.remove();
+    }
   }
   async function open(token,fresh=false){
     const expiry=Number(token.split('.')[0]);
@@ -93,15 +114,19 @@
           return;
         }
         if(!await save(latest))return;
-        while(document.hidden||!document.querySelector('#churros .home'))await delay(1000);
         await reload();
       }catch{}finally{checking=false;}
     }
-    if(cached)void check();
-    setInterval(check,30000);
-    window.addEventListener('online',check);
-    window.addEventListener('pageshow',e=>{if(e.persisted)check();});
-    document.addEventListener('visibilitychange',check);
+    async function watch(){
+      await waitFor('#churros > *');
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(cached)void check();
+      setInterval(check,30000);
+      window.addEventListener('online',check);
+      window.addEventListener('pageshow',e=>{if(e.persisted)check();});
+      document.addEventListener('visibilitychange',check);
+    }
+    void watch();
     return true;
   }
   function login(message=''){
