@@ -25,20 +25,34 @@
   const key='churros-session';
   const cacheKey=new URL('__local_app',location.href).href;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  let cache;
+  const storage=()=>caches.open('churros-private-v1');
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
   async function invalidate(){
     localStorage.removeItem(key);
-    await cache.delete(cacheKey);
+    try{await (await storage()).delete(cacheKey);}catch{}
   }
-  async function download(token){
-    const r=await fetch(base+'app',{headers:{Authorization:'Bearer '+token},cache:'no-store',
-      signal:AbortSignal.timeout(10000)});
+  async function readCache(){
+    try{
+      const r=await (await storage()).match(cacheKey);
+      if(r)return {source:await r.text(),version:r.headers.get('ETag')};
+    }catch{}
+  }
+  async function save({source,version}){
+    try{
+      const headers=version?{'ETag':version}:{};
+      await (await storage()).put(cacheKey,new Response(source,{headers}));
+      return true;
+    }catch{return false;}
+  }
+  async function download(token,version){
+    const headers={Authorization:'Bearer '+token};
+    if(version)headers['If-None-Match']=version;
+    const r=await fetch(base+'app',{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(r.status===401||r.status===403){await invalidate();return null;}
+    if(r.status===304)return;
     if(!r.ok)throw Error('Application unavailable');
-    return r.text();
+    return {source:await r.text(),version:r.headers.get('ETag')};
   }
-  const save=source=>cache.put(cacheKey,new Response(source));
   function run(source){
     document.body.replaceChildren();
     const script=document.createElement('script');
@@ -54,24 +68,31 @@
     await delay(700);
     location.reload();
   }
-  async function open(token){
+  async function open(token,fresh=false){
     const expiry=Number(token.split('.')[0]);
     if(!Number.isFinite(expiry)||expiry<=Date.now()/1000){await invalidate();return false;}
-    const cached=await cache.match(cacheKey);
-    const source=cached?await cached.text():await download(token);
-    if(source===null)return false;
-    if(!cached)await save(source);
-    run(source);
+    const cached=fresh?undefined:await readCache();
+    const current=cached||await download(token);
+    if(!current)return false;
+    if(!cached)await save(current);
+    run(current.source);
     let checking=false;
     async function check(){
       if(document.hidden||checking)return;
       checking=true;
       try{
         if(expiry<=Date.now()/1000){await invalidate();location.reload();return;}
-        const latest=await download(token);
+        const latest=await download(token,current.version);
         if(latest===null){location.reload();return;}
-        if(latest===source)return;
-        await save(latest);
+        if(!latest)return;
+        if(latest.source===current.source){
+          if(latest.version!==current.version){
+            current.version=latest.version;
+            await save(latest);
+          }
+          return;
+        }
+        if(!await save(latest))return;
         while(document.hidden||!document.querySelector('#churros .home'))await delay(1000);
         await reload();
       }catch{}finally{checking=false;}
@@ -98,18 +119,20 @@
         const data=await r.json();
         if(!r.ok)throw Error(data.error||'Login unavailable');
         localStorage.setItem(key,data.token);
-        if(!await open(data.token))throw Error('Session expired');
+        if(!await open(data.token,true))throw Error('Session expired');
       }catch(e){status.textContent=e.message;input.value='';input.disabled=false;input.focus();}
     };
   }
   (async()=>{
     try{
-      cache=await caches.open('churros-private-v1');
       const token=localStorage.getItem(key);
       if(token&&await open(token))return;
       if(!token)await invalidate();
       login();
-    }catch{login('Connection unavailable');}
+    }catch{
+      document.body.innerHTML='<main id="login"><div>Connection unavailable<p><button id="retry">RETRY</button></p></div></main>';
+      document.getElementById('retry').onclick=()=>location.reload();
+    }
   })();
 })();
 </script>
