@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://cpohqbrwjixaiyhwjkiq.supabase.co; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>CHURROS</title>
   <link rel="manifest" href="./manifest.json">
@@ -51,6 +53,7 @@
     if(r.status===401||r.status===403){await invalidate();return null;}
     if(r.status===304)return;
     if(!r.ok)throw Error('Application unavailable');
+    if(!/^application\/javascript(?:;|$)/i.test(r.headers.get('Content-Type')||''))throw Error('Invalid application response');
     return {source:await r.text(),version:r.headers.get('ETag')};
   }
   function run(source){
@@ -143,6 +146,7 @@
           body:JSON.stringify({code:input.value})});
         const data=await r.json();
         if(!r.ok)throw Error(data.error||'Login unavailable');
+        if(typeof data.token!=='string'||!/^\d+\.[0-9a-f-]{36}\.[0-9a-f]{64}$/.test(data.token))throw Error('Invalid session');
         localStorage.setItem(key,data.token);
         if(!await open(data.token,true))throw Error('Session expired');
       }catch(e){status.textContent=e.message;input.value='';input.disabled=false;input.focus();}
