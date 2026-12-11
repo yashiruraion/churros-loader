@@ -1,12 +1,118 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHURROS</title><link rel="preconnect" href="https://cpohqbrwjixaiyhwjkiq.supabase.co"><link rel="dns-prefetch" href="//cpohqbrwjixaiyhwjkiq.supabase.co"><link rel="preload" as="script" href="https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/init"><link rel="manifest" href="./manifest.json"><meta name="theme-color" content="#000000"><style>html,body{margin:0;min-height:100%;background:#000000;color:#f5f5f7;color-scheme:dark}</style></head><body><script>
-(async () => {
-  try {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
-    const script = document.createElement('script');
-    script.src = 'https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/init';
-    script.onerror = () => { document.body.textContent = 'Unable to load CHURROS'; };
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>CHURROS</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#000000">
+  <style>
+    html,body{margin:0;min-height:100%;background:#000;color:#f5f5f7;color-scheme:dark}
+    #login{min-height:100dvh;display:grid;place-items:center;text-align:center;font:700 20px system-ui}
+    #pin{font-size:28px;width:220px;text-align:center;letter-spacing:5px}
+    #update{position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;justify-items:center;
+      gap:14px;background:rgba(0,0,0,.94);color:#f5f5f7;font:700 13px system-ui;letter-spacing:1.5px}
+    #update i{width:28px;height:28px;border:2px solid #444;border-top-color:#f5f5f7;border-radius:50%;
+      animation:spin .65s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#update i{animation:none}}
+  </style>
+</head>
+<body>
+<script>
+(() => {
+  const base='https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/';
+  const key='churros-session';
+  const cacheKey=new Request(location.origin+'/churros-loader/__local_app');
+  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  let cache;
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  async function invalidate(){
+    localStorage.removeItem(key);
+    await cache.delete(cacheKey);
+  }
+  async function download(token){
+    const r=await fetch(base+'app',{headers:{Authorization:'Bearer '+token},cache:'no-store',
+      signal:AbortSignal.timeout(10000)});
+    if(r.status===401||r.status===403){await invalidate();return null;}
+    if(!r.ok)throw Error('Application unavailable');
+    return r.text();
+  }
+  const save=source=>cache.put(cacheKey,new Response(source,{headers:{'Content-Type':'application/javascript'}}));
+  function run(source){
+    document.body.replaceChildren();
+    const script=document.createElement('script');
+    script.textContent=source;
     document.body.append(script);
-  } catch { document.body.textContent = 'Unable to start CHURROS'; }
+  }
+  async function reload(){
+    const overlay=document.createElement('div');
+    overlay.id='update';
+    overlay.setAttribute('role','status');
+    overlay.innerHTML='<i aria-hidden="true"></i><span>UPDATING</span>';
+    document.body.append(overlay);
+    await delay(700);
+    location.reload();
+  }
+  async function open(token){
+    const expiry=Number(token.split('.')[0]);
+    if(!Number.isFinite(expiry)||expiry<=Date.now()/1000){await invalidate();return false;}
+    const cached=await cache.match(cacheKey);
+    const source=cached?await cached.text():await download(token);
+    if(source===null)return false;
+    if(!cached)await save(source);
+    run(source);
+    let checking=false;
+    async function check(){
+      if(document.hidden||checking)return;
+      checking=true;
+      try{
+        if(expiry<=Date.now()/1000){await invalidate();location.reload();return;}
+        const latest=await download(token);
+        if(latest===null){location.reload();return;}
+        if(latest===source)return;
+        const safe=()=>!document.hidden&&document.querySelector('#churros .home');
+        while(!safe())await delay(1000);
+        await save(latest);
+        while(!safe())await delay(1000);
+        await reload();
+      }catch{}finally{checking=false;}
+    }
+    if(cached)void check();
+    setInterval(check,30000);
+    window.addEventListener('online',check);
+    document.addEventListener('visibilitychange',check);
+    return true;
+  }
+  function login(message=''){
+    document.body.innerHTML='<main id="login"><div><label for="pin">ENTER THE CODE</label><p><input id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></p><small id="status" role="status"></small></div></main>';
+    const input=document.getElementById('pin'),status=document.getElementById('status');
+    status.textContent=message;
+    input.oninput=async()=>{
+      input.value=input.value.replace(/[^0-9]/g,'').slice(0,8);
+      if(input.value.length!==8)return;
+      input.disabled=true;
+      status.textContent='Checking…';
+      try{
+        const r=await fetch(base+'login',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({code:input.value})});
+        const data=await r.json();
+        if(!r.ok)throw Error(data.error||'Login unavailable');
+        localStorage.setItem(key,data.token);
+        if(!await open(data.token))throw Error('Session expired');
+      }catch(e){status.textContent=e.message;input.value='';input.disabled=false;input.focus();}
+    };
+  }
+  (async()=>{
+    try{
+      cache=await caches.open('churros-private-v1');
+      const token=localStorage.getItem(key);
+      if(token&&await open(token))return;
+      if(!token)await cache.delete(cacheKey);
+      login();
+    }catch{login('Connection unavailable');}
+  })();
 })();
-</script></body></html>
+</script>
+</body>
+</html>
