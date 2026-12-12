@@ -9,11 +9,12 @@
   <link rel="manifest" href="./manifest.json">
   <meta name="theme-color" content="#000000">
   <style>
-    html,body{margin:0;min-height:100%;background:#000;color:#f5f5f7;color-scheme:dark}
+    *{-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;min-height:100%;background:#000;color:#f5f5f7;color-scheme:dark;overscroll-behavior:none}
     #login{min-height:100dvh;display:grid;place-items:center;text-align:center;font:700 20px system-ui}
     #pin{font-size:28px;width:220px;text-align:center;letter-spacing:5px}
     #update{position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;justify-items:center;
-      gap:14px;background:rgba(0,0,0,.94);color:#f5f5f7;font:700 13px system-ui;letter-spacing:1.5px}
+      gap:14px;background:#000;color:#f5f5f7;font:700 13px system-ui;letter-spacing:1.5px}
     #update i{width:28px;height:28px;border:2px solid #444;border-top-color:#f5f5f7;border-radius:50%;
       animation:spin .65s linear infinite}
     @keyframes spin{to{transform:rotate(360deg)}}
