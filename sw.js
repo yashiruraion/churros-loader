@@ -1,4 +1,4 @@
-const CACHE='churros-shell-v7';
+const CACHE='churros-shell-v8';
 const SHELL=new URL('index.html',self.registration.scope).href;
 const MANIFEST=new URL('manifest.json',self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
