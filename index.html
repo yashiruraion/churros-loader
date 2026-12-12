@@ -98,7 +98,18 @@
       overlay.innerHTML='<i aria-hidden="true"></i><span>UPDATING</span>';
       document.body.append(overlay);
       await delay(700);
-      if(canReload()){location.reload();return;}
+      if(canReload()){
+        const app=document.getElementById('churros');
+        const view=app.updateView?.()??{
+          page:app.querySelector('.performance-report')?'report':app.querySelector('.history-list')?'history':
+            app.querySelector('.task-sections')?'tasks':'home',
+          category:app.querySelector('.category-bar .category-name')?.textContent,
+          tab:app.querySelector('.report-tabs [aria-pressed=true]')?.textContent,
+          range:app.querySelector('.report-ranges [aria-pressed=true]')?.textContent,
+          scroll:app.querySelector('.history-list,.performance-report,.home')?.scrollTop||0};
+        try{sessionStorage.setItem('churros-update-view',JSON.stringify(view));}catch{}
+        location.reload();return;
+      }
       overlay.remove();
     }
   }
