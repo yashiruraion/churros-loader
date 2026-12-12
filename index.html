@@ -77,18 +77,28 @@
       check();
     });
   }
+  const pointers=new Set();
+  let lastInteraction=0;
+  window.addEventListener('pointerdown',e=>{pointers.add(e.pointerId);lastInteraction=Date.now();},true);
+  for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{
+    pointers.delete(e.pointerId);lastInteraction=Date.now();
+  },true);
+  window.addEventListener('blur',()=>{pointers.clear();lastInteraction=Date.now();});
+  function canReload(){
+    const app=document.getElementById('churros');
+    return !document.hidden&&!pointers.size&&Date.now()-lastInteraction>=350&&
+      (typeof app?.canReload==='function'?app.canReload():visible('#churros .home'));
+  }
   async function reload(){
-    const home='#churros .home';
     for(;;){
-      await waitFor(home);
-      if(!visible(home))continue;
+      while(!canReload())await delay(200);
       const overlay=document.createElement('div');
       overlay.id='update';
       overlay.setAttribute('role','status');
       overlay.innerHTML='<i aria-hidden="true"></i><span>UPDATING</span>';
       document.body.append(overlay);
       await delay(700);
-      if(visible(home)){location.reload();return;}
+      if(canReload()){location.reload();return;}
       overlay.remove();
     }
   }
