@@ -25,16 +25,21 @@
 <script>
 (() => {
   const base='https://cpohqbrwjixaiyhwjkiq.supabase.co/functions/v1/';
-  const key='churros-session';
+  const key='churros-session',fallbackKey='churros-private-fallback';
   const cacheKey=new URL('__local_app',location.href).href;
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const storage=()=>caches.open('churros-private-v1');
   if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
   async function invalidate(){
     localStorage.removeItem(key);
+    try{sessionStorage.removeItem(fallbackKey);}catch{}
     try{await (await storage()).delete(cacheKey);}catch{}
   }
   async function readCache(){
+    try{
+      const fallback=JSON.parse(sessionStorage.getItem(fallbackKey)||'null');
+      if(typeof fallback?.source==='string'&&fallback.source)return fallback;
+    }catch{}
     try{
       const r=await (await storage()).match(cacheKey);
       if(r)return {source:await r.text(),version:r.headers.get('ETag')};
@@ -44,8 +49,11 @@
     try{
       const headers=version?{'ETag':version}:{};
       await (await storage()).put(cacheKey,new Response(source,{headers}));
+      try{sessionStorage.removeItem(fallbackKey);}catch{}
       return true;
-    }catch{return false;}
+    }catch{
+      try{sessionStorage.setItem(fallbackKey,JSON.stringify({source,version}));return true;}catch{return false;}
+    }
   }
   async function download(token,version){
     const headers={Authorization:'Bearer '+token};
@@ -78,16 +86,27 @@
       check();
     });
   }
-  const pointers=new Set();
+  const pointers=new Map();
   let lastInteraction=0;
-  window.addEventListener('pointerdown',e=>{pointers.add(e.pointerId);lastInteraction=Date.now();},true);
+  const releasePointers=()=>{pointers.clear();lastInteraction=Date.now();};
+  window.addEventListener('pointerdown',e=>{
+    if(e.isPrimary)pointers.clear();
+    lastInteraction=Date.now();pointers.set(e.pointerId,lastInteraction);
+  },true);
+  window.addEventListener('pointermove',e=>{
+    if(pointers.has(e.pointerId)){lastInteraction=Date.now();pointers.set(e.pointerId,lastInteraction);}
+  },true);
   for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{
     pointers.delete(e.pointerId);lastInteraction=Date.now();
   },true);
-  window.addEventListener('blur',()=>{pointers.clear();lastInteraction=Date.now();});
+  window.addEventListener('blur',releasePointers);
+  window.addEventListener('pagehide',releasePointers);
+  document.addEventListener('visibilitychange',releasePointers);
   function canReload(){
+    const now=Date.now();
+    for(const [id,time] of pointers)if(now-time>20000)pointers.delete(id);
     const app=document.getElementById('churros');
-    return !document.hidden&&!pointers.size&&Date.now()-lastInteraction>=350&&
+    return !document.hidden&&!pointers.size&&now-lastInteraction>=350&&
       (typeof app?.canReload==='function'?app.canReload():visible('#churros .home'));
   }
   async function reload(){
@@ -138,15 +157,15 @@
           }
           return;
         }
-        if(!await save(latest))return;
+        if(!await save(latest)){console.warn('Churros update: unable to cache new version');return;}
         await reload();
-      }catch{}finally{checking=false;}
+      }catch(error){console.warn('Churros update check failed',error?.message);}finally{checking=false;}
     }
     async function watch(){
       await waitFor('#churros > *');
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       if(cached)void check();
-      setInterval(check,30000);
+      setInterval(check,10000);
       window.addEventListener('online',check);
       window.addEventListener('pageshow',e=>{if(e.persisted)check();});
       document.addEventListener('visibilitychange',check);
